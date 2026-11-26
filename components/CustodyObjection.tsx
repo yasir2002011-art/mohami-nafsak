@@ -17,6 +17,14 @@ import Markdown from "@/components/Markdown";
 
 const MIN_REASON = 10;
 
+/**
+ * التحليل بالذكاء الاصطناعي موقوف بقرار المالك (2026-11-26): يرسل نص المستخدم إلى
+ * Gemini خارج المملكة، ولا ضمانات للنقل وفق المادة 29 من نظام حماية البيانات.
+ * سؤال الرضا يبقى (عدّ مجمّع فقط). يُعاد التفعيل حين تكون المعالجة داخل المملكة.
+ * والمسار الخادمي موقوف أيضًا بـ AI_ANALYSIS_DISABLED=1.
+ */
+const AI_OBJECTION_ENABLED = false;
+
 export type ObjectionCandidate = {
   label: string;
   status: "eligible" | "forfeited" | "absent";
@@ -174,8 +182,16 @@ export default function CustodyObjection({
         </p>
       )}
 
+      {/* لا، والتحليل موقوف: توجيه إلى محامٍ بدل الخانات */}
+      {satisfied === false && !AI_OBJECTION_ENABLED && (
+        <p className="mt-3 rounded-xl bg-slate-50 px-4 py-2.5 text-sm leading-relaxed text-slate-700">
+          شكرًا لك. للمحكمة أن تقرر خلاف هذا الترتيب بناءً على مصلحة المحضون، لذلك يُستحسن عرض
+          أسبابك على محامٍ مرخّص.
+        </p>
+      )}
+
       {/* لا: الخانات الأربع */}
-      {satisfied === false && (
+      {satisfied === false && AI_OBJECTION_ENABLED && (
         <div className="mt-5 space-y-4 border-t border-slate-100 pt-5">
           <div>
             <label htmlFor={`reason-${childId}`} className="label">
