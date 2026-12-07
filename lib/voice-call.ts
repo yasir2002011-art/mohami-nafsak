@@ -142,7 +142,7 @@ function encodeWav(chunks: Float32Array[], inputRate: number): Blob {
  * أفضل صوت عربي على الجهاز (مجاني): أصوات Microsoft «الطبيعية» في متصفح Edge
  * (مثل حامد السعودي) قريبة جدًا من الإنسان، ثم صوت Google في Chrome، ثم أي عربي.
  */
-function bestDeviceVoice(voices: SpeechSynthesisVoice[]): SpeechSynthesisVoice | undefined {
+export function bestDeviceVoice(voices: SpeechSynthesisVoice[]): SpeechSynthesisVoice | undefined {
   const arabic = voices.filter((v) => v.lang.toLowerCase().startsWith("ar"));
   const gulf = /^ar-(sa|ae|kw|qa|bh|om)$/i;
   const natural = (v: SpeechSynthesisVoice) => /natural|online|neural/i.test(v.name);
@@ -157,7 +157,7 @@ function bestDeviceVoice(voices: SpeechSynthesisVoice[]): SpeechSynthesisVoice |
 
 /* ---------------------------------- التشغيل ---------------------------------- */
 
-class Player {
+export class Player {
   private sources = new Set<AudioBufferSourceNode>();
   private nextTime = 0;
   private epoch = 0;

@@ -1,4 +1,5 @@
 import { articleNumbers, retrieveArticles, topicsOf, type RetrievedArticle } from "@/lib/family-law";
+import { scrubPersonalData } from "@/lib/pii";
 import { toSpoken } from "@/lib/spoken";
 import { signSpeech } from "@/lib/voice-sign";
 
@@ -117,7 +118,9 @@ function parseTurns(raw: unknown): Turn[] | null {
     if (!item || typeof item !== "object") return null;
     const role = (item as { role?: unknown }).role;
     if (role !== "user" && role !== "assistant") return null;
-    const text = clip((item as { text?: unknown }).text, role === "user" ? MAX_QUESTION : MAX_TURN_TEXT);
+    const clipped = clip((item as { text?: unknown }).text, role === "user" ? MAX_QUESTION : MAX_TURN_TEXT);
+    // كلام المستخدم يُنقّى من المعرّفات الصريحة قبل أن يخرج إلى النموذج (lib/pii.ts)
+    const text = role === "user" ? scrubPersonalData(clipped).text : clipped;
     if (!text) return null;
     turns.push({ role, text });
   }

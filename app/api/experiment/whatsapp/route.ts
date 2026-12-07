@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import { after, NextResponse } from "next/server";
-import { channelRules, experimentEnabled, numberAllowed, phoneHash, safeEqual, techLog } from "@/lib/experiment/core";
+import { replyForChannel } from "@/lib/experiment/channel-reply";
+import { experimentEnabled, numberAllowed, phoneHash, safeEqual, techLog } from "@/lib/experiment/core";
 import { acceptWhatsAppCall, disconnectWhatsAppCall, livekitConfigured } from "@/lib/experiment/livekit";
 import {
   downloadMedia,
@@ -12,8 +13,6 @@ import {
   type InboundCall,
   type InboundMessage,
 } from "@/lib/experiment/whatsapp";
-import { answerFamilyQuestion } from "@/lib/family-answer";
-import { transcribe } from "@/lib/gemini-voice";
 import { checkRateLimit } from "@/lib/rate-limit";
 
 /**
@@ -73,63 +72,24 @@ export async function POST(request: Request) {
 }
 
 async function handle(message: InboundMessage): Promise<void> {
-  const started = Date.now();
   const e164 = `+${message.from.replace(/\D/g, "")}`;
   if (!numberAllowed(e164)) {
     techLog("whatsapp", "ignored-not-allowed");
     return;
   }
 
-  // Meta تعيد إرسال الحدث نفسه أحيانًا: نعالج كل رسالة مرة واحدة
-  const seen = await checkRateLimit(`exp:wa:msg:${message.id.slice(-48)}`, 1, 86_400);
-  if (!seen.allowed) return;
-
-  const who = phoneHash(e164);
-  const perMinute = await checkRateLimit(`exp:wa:min:${who}`, 6, 60);
-  const perDay = await checkRateLimit(`exp:wa:day:${who}`, 60, 86_400);
-  if (!perMinute.allowed || !perDay.allowed) {
-    techLog("whatsapp", "rate-limited");
-    return;
-  }
-
-  let question = "";
-  if (message.type === "text") {
-    question = (message.text ?? "").trim();
-  } else if (message.type === "audio" && message.audioId) {
-    const media = await downloadMedia(message.audioId, MAX_AUDIO_BYTES);
-    if (media) question = await transcribe(media.data, media.mime).catch(() => "");
-    if (!question) {
-      await sendText(message.from, "معليش، ما قدرت أسمع الرسالة الصوتية بوضوح. ممكن تعيدها أو تكتب سؤالك؟");
-      techLog("whatsapp", "audio-unclear", Date.now() - started);
-      return;
-    }
-  } else {
-    await sendText(message.from, "أقدر أستقبل رسائل نصية وصوتية فقط. اكتب سؤالك أو سجّله صوتيًا.");
-    return;
-  }
-  if (question.length < 2) return;
-
-  const result = await answerFamilyQuestion([{ role: "user", text: question }], "m", {
-    extraRules: channelRules("whatsapp"),
+  const audioId = message.type === "audio" ? message.audioId : undefined;
+  const reply = await replyForChannel({
+    channel: "whatsapp",
+    userId: e164,
+    messageId: message.id,
+    text: message.type === "text" ? message.text : undefined,
+    audio: audioId ? () => downloadMedia(audioId, MAX_AUDIO_BYTES) : undefined,
+    unsupported: message.type !== "text" && !audioId,
   });
-  const body = result.body as { ok?: boolean; answer?: string; safety?: { text: string }; sources?: { cite: string }[] };
-  if (!body.ok || !body.answer) {
-    await sendText(message.from, "معليش، صار عندي خلل بسيط. ممكن تعيد سؤالك بعد شوي؟");
-    techLog("whatsapp", "answer-failed", Date.now() - started);
-    return;
-  }
-
-  const cites = [...new Set((body.sources ?? []).map((source) => source.cite))].slice(0, 6);
-  const text = [
-    body.safety?.text,
-    body.answer,
-    cites.length ? `المصدر: ${cites.join("، ")}.` : "",
-    "— المحامي الاصطناعي (مساعد آلي). الإجابة استرشادية ولا تغني عن محامٍ مرخّص.",
-  ]
-    .filter(Boolean)
-    .join("\n\n");
-  const sent = await sendText(message.from, text);
-  techLog("whatsapp", sent ? "answered" : "send-failed", Date.now() - started);
+  if (!reply) return;
+  const sent = await sendText(message.from, reply);
+  if (!sent) techLog("whatsapp", "send-failed");
 }
 
 /** مكالمة واتساب: نقبل فقط ما بدأه مستخدم من القائمة المسموحة، ولا نتصل نحن بأحد */
