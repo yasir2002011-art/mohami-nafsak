@@ -42,7 +42,7 @@
     "icon": "scale",
     "kind": "assistant",
     "order": 3,
-    "published": false,
+    "published": true,
     "allowGoogleAds": false,
     "createdAt": "2026-10-19T00:00:00.000Z",
     "updatedAt": "2026-11-26T00:00:00.000Z"

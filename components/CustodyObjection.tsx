@@ -23,7 +23,7 @@ const MIN_REASON = 10;
  * سؤال الرضا يبقى (عدّ مجمّع فقط). يُعاد التفعيل حين تكون المعالجة داخل المملكة.
  * والمسار الخادمي موقوف أيضًا بـ AI_ANALYSIS_DISABLED=1.
  */
-const AI_OBJECTION_ENABLED = false;
+const AI_OBJECTION_ENABLED = true;
 
 export type ObjectionCandidate = {
   label: string;
