@@ -1,13 +1,18 @@
 """
 الوكيل الصوتي «المحامي الاصطناعي» — خدمة منفصلة عن الموقع (تجريبية).
 
-يرد على مكالمات يبدؤها المستخدم فقط: هاتف وارد، مكالمة واتساب، ومكالمة الفيديو داخل الموقع.
+يرد على مكالمات يبدؤها المستخدم فقط: هاتف وارد، مكالمة واتساب، مكالمة ماسنجر (عبر
+messenger_bridge.py)، ومكالمة الصوت والفيديو في أول الموقع.
 لا يتصل بأحد من تلقاء نفسه. محادثة حية بصوت طبيعي عبر Gemini Live مع مقاطعة فورية.
 
 القاعدة الأهم: الوكيل لا يجيب عن أي مسألة نظامية من عنده. كل سؤال نظامي أو إجرائي
 يذهب عبر الأداة ask_law إلى مسار الإجابة القائم في الموقع (/api/experiment/answer)،
 ويقرأ الوكيل الجواب كما عاد. فتبقى قيود المنصة (المواد الرسمية، التحقق من أرقام
 المواد، قيد المواريث…) مطبّقة هنا كما هي هناك.
+
+الترجمة الحية: AgentSession ينشر نص ما يقوله الوكيل والمتصل في الغرفة (موضوع
+lk.transcription) فيعرضه الموقع تحت الفيديو. والمواد التي استند إليها كل جواب تُنشر
+بموضوع mn.sources. كلاهما يمر في الغرفة الحية فقط ولا يُحفظ.
 
 لا يُحفظ تسجيل ولا نص. السجل الفني مجهّل: المدة والنتيجة فقط.
 
@@ -22,7 +27,7 @@ import time
 
 import httpx
 from dotenv import load_dotenv
-from livekit import agents, api
+from livekit import agents, api, rtc
 from livekit.agents import Agent, AgentServer, AgentSession, RunContext, function_tool
 from livekit.plugins import google
 
@@ -67,11 +72,34 @@ INSTRUCTIONS = """أنت «المحامي الاصطناعي»، المساعد 
 FAIL_SAY = "معليش، ما قدرت أوصل للأنظمة الحين. ممكن تعيد سؤالك بعد لحظة؟"
 
 
+GENDER_NOTE = {
+    "m": "\nالمتصل رجل: خاطبه بالمذكر في كل كلمة (تقدر، لك، عندك، أبشر).",
+    "f": "\nالمتصلة امرأة: خاطبها بالمؤنث في كل كلمة (تقدرين، لكِ، عندكِ، أبشري).",
+}
+
+
 class ArtificialLawyer(Agent):
-    def __init__(self) -> None:
-        super().__init__(instructions=INSTRUCTIONS)
+    def __init__(self, room: rtc.Room, gender: str | None) -> None:
+        super().__init__(instructions=INSTRUCTIONS + GENDER_NOTE.get(gender or "", ""))
+        self._room = room
+        # الجنس معروف فقط إن اختاره المتصل في الموقع؛ غيره يبقى مجهولًا
+        self._gender = gender if gender in ("m", "f") else None
         # سياق المكالمة الحالية فقط، في الذاكرة، يزول بانتهائها
         self._turns: list[dict[str, str]] = []
+
+    async def _publish_sources(self, sources: list) -> None:
+        """المواد المستند إليها تظهر للمتصل في الموقع تحت الترجمة (لا أثر لها في الهاتف)."""
+        cites = [
+            {"cite": str(s.get("cite", ""))[:120], "url": str(s.get("url", ""))[:300]}
+            for s in sources
+            if isinstance(s, dict) and s.get("cite")
+        ][:6]
+        if not cites:
+            return
+        try:
+            await self._room.local_participant.send_text(json.dumps(cites, ensure_ascii=False), topic="mn.sources")
+        except Exception:
+            pass
 
     @function_tool()
     async def ask_law(self, context: RunContext, question: str) -> str:
@@ -90,7 +118,7 @@ class ArtificialLawyer(Agent):
                 response = await client.post(
                     f"{SITE_URL}/api/experiment/answer",
                     headers={"Authorization": f"Bearer {AGENT_SECRET}"},
-                    json={"messages": messages},
+                    json={"messages": messages, **({"gender": self._gender} if self._gender else {})},
                 )
             data = response.json() if response.status_code == 200 else {}
         except Exception:
@@ -100,6 +128,7 @@ class ArtificialLawyer(Agent):
             logger.info("ask_law outcome=failed")
             return FAIL_SAY
         self._turns += [{"role": "user", "text": question}, {"role": "assistant", "text": say[:900]}]
+        await self._publish_sources(data.get("sources") or [])
         logger.info("ask_law outcome=ok")
         return say
 
@@ -119,15 +148,17 @@ async def entrypoint(ctx: agents.JobContext) -> None:
     except ValueError:
         meta = {}
     mode = meta.get("mode", "inbound")
+    gender = meta.get("gender") if mode == "web" else None
 
     await ctx.connect()
 
     session = AgentSession(llm=google.realtime.RealtimeModel(model=LIVE_MODEL, voice=LIVE_VOICE, temperature=0.7))
-    await session.start(room=ctx.room, agent=ArtificialLawyer())
+    await session.start(room=ctx.room, agent=ArtificialLawyer(ctx.room, gender))
 
-    # المتصل هو من بدأ المكالمة دائمًا (هاتف، واتساب، أو الموقع)
+    # المتصل هو من بدأ المكالمة دائمًا (هاتف، واتساب، ماسنجر، أو الموقع)
+    hello = "معكِ" if gender == "f" else "معك"
     await session.generate_reply(
-        instructions="رحّب بالمتصل بجملة واحدة قصيرة: «هلا والله، معك المحامي الاصطناعي من منصة محامي نفسك»، ثم اسأله كيف تساعده."
+        instructions=f"رحّب بالمتصل بجملة واحدة قصيرة: «هلا والله، {hello} المحامي الاصطناعي من منصة محامي نفسك»، ثم اسأله كيف تساعده."
     )
 
     async def hang_up_at_limit() -> None:

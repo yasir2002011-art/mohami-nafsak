@@ -7,6 +7,9 @@ import TrackedLink from "@/components/TrackedLink";
 import UsageCount from "@/components/UsageCount";
 import { getAll, getSettings } from "@/lib/store";
 import { DEFAULT_MIN_DISPLAY, getUsageTotals } from "@/lib/metrics";
+import AiLawyer from "@/components/ai-lawyer/AiLawyer";
+import { aiLawyerPublic } from "@/lib/experiment/core";
+import { livekitConfigured } from "@/lib/experiment/livekit";
 
 export default async function HomePage() {
   const [sections, tools, articles, usage, settings] = await Promise.all([
@@ -17,6 +20,9 @@ export default async function HomePage() {
     getSettings(),
   ]);
   const usageMin = settings.usageMinDisplay ?? DEFAULT_MIN_DISPLAY;
+  // يظهر فقط إذا فُتح للعموم ولم يُفعَّل مفتاح الإيقاف (lib/experiment/core.ts)
+  const showAiLawyer = aiLawyerPublic();
+  const callsReady = showAiLawyer && livekitConfigured();
 
   const liveSections = sections.filter((section) => section.published).sort((a, b) => a.order - b.order);
   const liveTools = tools.filter((tool) => tool.published);
@@ -31,8 +37,14 @@ export default async function HomePage() {
       {/* ------------------------------ الواجهة ------------------------------ */}
       {/* حبر بتدرج خفيف ونقش هندسي إسلامي بشفافية 6% (الصنف hero-ink في globals.css) */}
       <section className="hero-ink overflow-hidden">
-        <div className="mx-auto max-w-6xl px-4 py-16 lg:py-24">
-          <div className="mx-auto max-w-3xl text-center">
+        <div
+          className={`mx-auto max-w-6xl px-4 ${
+            showAiLawyer ? "grid items-center gap-10 py-10 lg:grid-cols-2 lg:py-16" : "py-16 lg:py-24"
+          }`}
+        >
+          {/* المحامي الاصطناعي أول ما يراه الزائر (قرار المالك 2026-12-07) */}
+          {showAiLawyer && <AiLawyer callsReady={callsReady} />}
+          <div className={`mx-auto text-center ${showAiLawyer ? "max-w-xl" : "max-w-3xl"}`}>
             <span className="inline-flex items-center gap-2 rounded-full border border-gold-400/50 px-4 py-1.5 text-xs font-bold text-gold-400">
               <Icon name="shield" className="h-4 w-4" />
               منصة سعودية · كل نتيجة بمادتها النظامية

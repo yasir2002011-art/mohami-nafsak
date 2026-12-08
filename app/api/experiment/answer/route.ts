@@ -23,13 +23,28 @@ export async function POST(request: Request) {
   if (!limit.allowed) return NextResponse.json({ ok: false, error: "limit" }, { status: 429 });
 
   const started = Date.now();
-  const body = (await request.json().catch(() => ({}))) as { messages?: unknown };
-  const result = await answerFamilyQuestion(body.messages, "m", { extraRules: channelRules("voice") });
-  const data = result.body as { ok?: boolean; speech?: { text: string }; answer?: string };
+  const body = (await request.json().catch(() => ({}))) as { messages?: unknown; gender?: unknown };
+  // الجنس معروف فقط في مكالمة الموقع (اختاره المتصل قبل البدء)؛ في الهاتف وواتساب يبقى مجهولًا
+  const known = body.gender === "m" || body.gender === "f";
+  const gender = body.gender === "f" ? "f" : "m";
+  const result = await answerFamilyQuestion(body.messages, gender, { extraRules: channelRules("voice", known) });
+  const data = result.body as {
+    ok?: boolean;
+    speech?: { text: string };
+    answer?: string;
+    sources?: { cite: string; url?: string }[];
+  };
   techLog("agent-answer", data.ok ? "ok" : `fail-${result.status}`, Date.now() - started);
-  // نص النطق: الأرقام كلمات كما تُقال، وتنبيه الطوارئ أولًا إن وُجد
+  // نص النطق: الأرقام كلمات كما تُقال، وتنبيه الطوارئ أولًا إن وُجد.
+  // والمواد المستند إليها تُعرض للمتصل في الموقع تحت الترجمة الحية.
   return NextResponse.json(
-    data.ok ? { ok: true, say: data.speech?.text ?? data.answer } : { ok: false },
+    data.ok
+      ? {
+          ok: true,
+          say: data.speech?.text ?? data.answer,
+          sources: (data.sources ?? []).slice(0, 6).map((s) => ({ cite: s.cite, url: s.url ?? "" })),
+        }
+      : { ok: false },
     { status: data.ok ? 200 : result.status },
   );
 }
