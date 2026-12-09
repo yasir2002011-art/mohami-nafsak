@@ -153,7 +153,9 @@ async def entrypoint(ctx: agents.JobContext) -> None:
     await ctx.connect()
 
     session = AgentSession(llm=google.realtime.RealtimeModel(model=LIVE_MODEL, voice=LIVE_VOICE, temperature=0.7))
-    await session.start(room=ctx.room, agent=ArtificialLawyer(ctx.room, gender))
+    # record=False: لا تسجيل صوت ولا نص ولا تتبّع في لوحة LiveKit (قاعدة المالك «لا تسجيلات»)،
+    # مهما كان إعداد المشروع هناك.
+    await session.start(room=ctx.room, agent=ArtificialLawyer(ctx.room, gender), record=False)
 
     # المتصل هو من بدأ المكالمة دائمًا (هاتف، واتساب، ماسنجر، أو الموقع)
     hello = "معكِ" if gender == "f" else "معك"
