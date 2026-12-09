@@ -1,4 +1,4 @@
-livekit-agents[google]~=1.8
+livekit-agents[google,protoface]~=1.9
 httpx>=0.27
 python-dotenv>=1.0
 # جسر مكالمات ماسنجر (messenger_bridge.py) فقط

@@ -7,7 +7,8 @@ import type { Gender } from "@/components/ai-lawyer/AiLawyer";
 /**
  * المكالمة الحية (صوت أو فيديو) مع ترجمة حية تحت الصورة.
  *
- * - المساعد يظهر بشعار المنصة المتحرك مع صوته، لا بوجه بشري.
+ * - المساعد يظهر بشعار المنصة المتحرك مع صوته، أو بوجه مولَّد (Protoface) في الفيديو إن فُعّل في
+ *   الوكيل؛ وشارة «مساعد آلي» ظاهرة دائمًا.
  * - في الفيديو: كاميرا الزائر معاينة محلية فقط ولا تُرسل إلى أي خادم.
  * - الترجمة: الوكيل الصوتي ينشر نص ما يقوله هو والمتصل (موضوع lk.transcription)،
  *   فيظهر سطرًا بسطر أثناء الكلام. والمواد المستند إليها تصل بموضوع mn.sources.
@@ -52,6 +53,9 @@ export default function LiveCall({
   const [agentTalking, setAgentTalking] = useState(false);
   const [showLog, setShowLog] = useState(false);
   const cameraRef = useRef<HTMLVideoElement>(null);
+  // وجه المساعد المرئي (إن فُعّل في الوكيل): فيديو يصل من الغرفة ويحل محل الشعار
+  const avatarRef = useRef<HTMLVideoElement>(null);
+  const [hasAvatar, setHasAvatar] = useState(false);
   const orbRef = useRef<HTMLSpanElement>(null);
   const cleanupRef = useRef<() => void>(() => {});
   const micRef = useRef<((on: boolean) => Promise<unknown>) | null>(null);
@@ -110,6 +114,11 @@ export default function LiveCall({
       const attached: HTMLMediaElement[] = [];
 
       room.on(RoomEvent.TrackSubscribed, (track) => {
+        if (track.kind === Track.Kind.Video) {
+          if (avatarRef.current) track.attach(avatarRef.current);
+          setHasAvatar(true);
+          return;
+        }
         if (track.kind !== Track.Kind.Audio) return;
         const element = track.attach();
         element.style.display = "none";
@@ -160,6 +169,13 @@ export default function LiveCall({
           if (Array.isArray(parsed)) setCites(parsed.filter((c) => typeof c?.cite === "string").slice(0, 6));
         } catch {
           // حمولة غير صالحة — تُتجاهل
+        }
+      });
+
+      room.on(RoomEvent.TrackUnsubscribed, (track) => {
+        if (track.kind === Track.Kind.Video) {
+          track.detach();
+          setHasAvatar(false);
         }
       });
 
@@ -230,22 +246,31 @@ export default function LiveCall({
     <div>
       {/* المسرح: الشعار المتحرك للمساعد، ومعاينة كاميرا الزائر في الفيديو، والترجمة أسفله */}
       <div className="hero-ink overflow-hidden rounded-2xl text-white">
-        <div className="relative flex min-h-[15rem] flex-col items-center justify-center px-4 pb-4 pt-6">
-          <span className="absolute left-3 top-3 rounded-full bg-black/30 px-2.5 py-0.5 text-xs font-bold tabular-nums text-white/80" dir="ltr">
+        <div className={`relative flex ${hasAvatar ? "min-h-[20rem]" : "min-h-[15rem]"} flex-col items-center justify-center px-4 pb-4 pt-6`}>
+          <span className="absolute left-3 top-3 z-10 rounded-full bg-black/30 px-2.5 py-0.5 text-xs font-bold tabular-nums text-white/80" dir="ltr">
             {clock(seconds)}
           </span>
-          <span className="absolute right-3 top-3 rounded-full bg-black/30 px-2.5 py-0.5 text-[11px] font-bold text-gold-300">
+          <span className="absolute right-3 top-3 z-10 rounded-full bg-black/30 px-2.5 py-0.5 text-[11px] font-bold text-gold-300">
             مساعد آلي
           </span>
+          {/* وجه المساعد: يملأ المسرح حين يصل، والشعار تحته احتياطًا */}
+          <video
+            ref={avatarRef}
+            autoPlay
+            playsInline
+            muted
+            aria-label="وجه المحامي الاصطناعي (مساعد آلي)"
+            className={`absolute inset-0 h-full w-full object-cover ${hasAvatar && phase !== "ended" ? "" : "hidden"}`}
+          />
           <span
             ref={orbRef}
-            className={`flex h-28 w-28 items-center justify-center rounded-full bg-white/10 ring-4 transition-transform duration-75 ${
+            className={`${hasAvatar ? "hidden" : "flex"} h-28 w-28 items-center justify-center rounded-full bg-white/10 ring-4 transition-transform duration-75 ${
               agentTalking ? "ring-gold-300" : "ring-white/20"
             }`}
           >
             <LogoMark className="h-16 w-auto" />
           </span>
-          <p className="mt-3 text-sm font-bold text-gold-200" aria-live="polite">
+          <p className={`${hasAvatar ? "sr-only" : "mt-3"} text-sm font-bold text-gold-200`} aria-live="polite">
             {status}
           </p>
           {mode === "video" && phase !== "ended" && (
@@ -255,7 +280,7 @@ export default function LiveCall({
               muted
               playsInline
               aria-label="معاينة كاميرتك (لا تُرسل)"
-              className="absolute bottom-3 end-3 h-24 w-32 rounded-xl border border-white/20 bg-black/40 object-cover [transform:scaleX(-1)]"
+              className="absolute bottom-3 end-3 z-10 h-24 w-32 rounded-xl border border-white/20 bg-black/40 object-cover [transform:scaleX(-1)]"
             />
           )}
         </div>

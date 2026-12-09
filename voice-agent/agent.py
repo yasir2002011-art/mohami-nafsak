@@ -30,7 +30,7 @@ from dotenv import load_dotenv
 from livekit import agents, api, rtc
 from livekit.agents import Agent, AgentServer, AgentSession, RunContext, function_tool
 from google.genai import types as genai_types
-from livekit.plugins import google
+from livekit.plugins import google, protoface
 
 load_dotenv(".env.local")
 
@@ -42,6 +42,9 @@ AGENT_SECRET = os.getenv("EXPERIMENT_AGENT_SECRET", "")
 LIVE_MODEL = os.getenv("GEMINI_LIVE_MODEL", "gemini-3.8-live")
 LIVE_VOICE = os.getenv("GEMINI_LIVE_VOICE", "Sadaltager")
 MAX_CALL_SECONDS = int(os.getenv("MAX_CALL_SECONDS", "900"))
+# الوجه المرئي (Protoface) في مكالمة الفيديو بالموقع فقط، ويعمل فقط إن وُجد المفتاحان.
+# يتلقى صوت المساعد وحده (لا صوت المتصل ولا صورته) ويُخرج فيديو الوجه متزامنًا معه.
+AVATAR_ID = os.getenv("PROTOFACE_AVATAR_ID", "")
 
 INSTRUCTIONS = """أنت «المحامي الاصطناعي»، المساعد الآلي لمنصة «محامي نفسك» السعودية، في مكالمة حية.
 
@@ -156,6 +159,7 @@ async def entrypoint(ctx: agents.JobContext) -> None:
         meta = {}
     mode = meta.get("mode", "inbound")
     gender = meta.get("gender") if mode == "web" else None
+    view = meta.get("view") if mode == "web" else None
 
     await ctx.connect()
 
@@ -170,6 +174,18 @@ async def entrypoint(ctx: agents.JobContext) -> None:
     )
     # record=False: لا تسجيل صوت ولا نص ولا تتبّع في لوحة LiveKit (قاعدة المالك «لا تسجيلات»)،
     # مهما كان إعداد المشروع هناك.
+    if view == "video" and AVATAR_ID and os.getenv("PROTOFACE_API_KEY"):
+        try:
+            avatar = protoface.AvatarSession(
+                avatar_id=AVATAR_ID,
+                max_duration_seconds=MAX_CALL_SECONDS + 30,
+                avatar_participant_name="المحامي الاصطناعي (مساعد آلي)",
+            )
+            await avatar.start(session, room=ctx.room)
+            logger.info("avatar outcome=ok")
+        except Exception as error:
+            # تعذّر الوجه: تستمر المكالمة بالصوت والشعار المتحرك كما هي
+            logger.warning("avatar outcome=failed error=%s", type(error).__name__)
     await session.start(room=ctx.room, agent=ArtificialLawyer(ctx.room, gender), record=False)
 
     # المتصل هو من بدأ المكالمة دائمًا (هاتف، واتساب، ماسنجر، أو الموقع)
