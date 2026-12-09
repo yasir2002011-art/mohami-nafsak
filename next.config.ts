@@ -39,8 +39,8 @@ const securityHeaders = [
 ];
 
 /**
- * الصفحة التجريبية المخفية (/experiment) وحدها تحتاج اتصالًا بخدمة المكالمات (LiveKit)
- * والكاميرا للمعاينة المحلية؛ بقية الموقع تبقى على السياسة الأصلية دون تغيير.
+ * الرئيسية (المحامي الاصطناعي) والصفحة التجريبية المخفية (/experiment) وحدهما تحتاجان اتصالًا
+ * بخدمة المكالمات (LiveKit) والكاميرا للمعاينة المحلية؛ بقية الموقع على السياسة الأصلية دون تغيير.
  */
 const experimentHeaders = securityHeaders.map((header) => {
   if (header.key === "Content-Security-Policy") {
@@ -97,8 +97,13 @@ const nextConfig: NextConfig = {
         headers: [...experimentHeaders, { key: "X-Robots-Tag", value: "noindex, nofollow" }],
       },
       {
-        // كل المسارات عدا الصفحة التجريبية (ترويستا CSP معًا تتقاطعان فتُحجب الخدمة)
-        source: "/((?!experiment/).*)",
+        // الرئيسية: فيها «المحامي الاصطناعي» (مكالمة صوت/فيديو عبر LiveKit) فتحتاج سياسة المكالمات
+        source: "/",
+        headers: experimentHeaders,
+      },
+      {
+        // كل المسارات عدا الرئيسية والصفحة التجريبية (ترويستا CSP معًا تتقاطعان فتُحجب الخدمة)
+        source: "/((?!experiment/).+)",
         headers: securityHeaders,
       },
     ];

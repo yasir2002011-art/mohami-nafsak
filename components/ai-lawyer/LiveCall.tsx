@@ -231,10 +231,10 @@ export default function LiveCall({
       {/* المسرح: الشعار المتحرك للمساعد، ومعاينة كاميرا الزائر في الفيديو، والترجمة أسفله */}
       <div className="hero-ink overflow-hidden rounded-2xl text-white">
         <div className="relative flex min-h-[15rem] flex-col items-center justify-center px-4 pb-4 pt-6">
-          <span className="absolute start-3 top-3 rounded-full bg-black/30 px-2.5 py-0.5 text-xs font-bold tabular-nums text-white/80" dir="ltr">
+          <span className="absolute left-3 top-3 rounded-full bg-black/30 px-2.5 py-0.5 text-xs font-bold tabular-nums text-white/80" dir="ltr">
             {clock(seconds)}
           </span>
-          <span className="absolute end-3 top-3 rounded-full bg-black/30 px-2.5 py-0.5 text-[11px] font-bold text-gold-300">
+          <span className="absolute right-3 top-3 rounded-full bg-black/30 px-2.5 py-0.5 text-[11px] font-bold text-gold-300">
             مساعد آلي
           </span>
           <span
