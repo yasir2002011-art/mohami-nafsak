@@ -216,6 +216,19 @@ ngrok http 3001                   # العنوان: https://xxxx.ngrok.app/api/e
 - للاستضافة لاحقًا: `lk agent deploy` (LiveKit Cloud) أو خادم صغير يشغّل `python agent.py start`،
   مع `SITE_URL=https://mohaminafsak.com`.
 
+### نشر الوكيل على LiveKit Cloud (جاهز: `voice-agent/Dockerfile`)
+```bash
+cd voice-agent
+lk cloud auth                      # يفتح رابطًا يوافق عليه المالك مرة واحدة
+lk agent create --secrets-file .env.local   # أول مرة: يبني الصورة وينشئ livekit.toml
+lk agent deploy                    # بعد أي تعديل في agent.py
+```
+- `.env.local` للنشر: `EXPERIMENT_VOICE=1`، `GOOGLE_API_KEY`، `SITE_URL=https://mohaminafsak.com`،
+  `EXPERIMENT_AGENT_SECRET` (نفس قيمة Vercel). متغيرات `LIVEKIT_*` يضبطها LiveKit Cloud تلقائيًا.
+- الصورة تحتوي الوكيل فقط؛ جسر ماسنجر يحتاج خادمًا بمنافذ UDP عامة ولا يُنشر هنا.
+- تحقّق: صُنعت بيئة بايثون نظيفة من `requirements.txt` واستُورد `agent.py` بنجاح (2026-12-09)؛
+  بناء الصورة نفسها لم يُجرَّب (لا Docker في بيئة العمل).
+
 ## 7. Google Meet — لماذا لا يوجد حل مجاني
 
 - لا توجد واجهة رسمية من Google تسمح لمساعد آلي أن ينضم إلى اجتماع **ويتكلم**: واجهة Meet REST لإدارة
