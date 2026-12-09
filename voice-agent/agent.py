@@ -29,6 +29,7 @@ import httpx
 from dotenv import load_dotenv
 from livekit import agents, api, rtc
 from livekit.agents import Agent, AgentServer, AgentSession, RunContext, function_tool
+from google.genai import types as genai_types
 from livekit.plugins import google
 
 load_dotenv(".env.local")
@@ -48,6 +49,9 @@ INSTRUCTIONS = """أنت «المحامي الاصطناعي»، المساعد 
 - تتكلم باللهجة السعودية الخليجية البيضاء، بصوت هادئ ودود كأنك شخص قريب يفهم في الأنظمة.
 - جمل قصيرة جدًا، بتقطيع طبيعي ووقفات، بلا نبرة قراءة. لا تسرد قوائم.
 - إذا تكلم المتصل وأنت تتكلم فاسكت فورًا واسمعه.
+- تكلم بالعربية فقط في كل رد، مهما كانت لغة ما وصلك. المتصلون عرب؛ فإن وصلك كلام بلغة أخرى أو
+  غير مفهوم فهو غالبًا تشويش في الصوت، فقل بالعربية: «معليش ما وضح لي الصوت، ممكن تعيد؟».
+  لا تستدعِ ask_law بكلام غير مفهوم.
 - إذا كان المتصل متضايقًا فابدأ بكلمة تعاطف قصيرة صادقة، ولا تكررها كل مرة.
 
 الإفصاح (لا استثناء فيه):
@@ -120,12 +124,15 @@ class ArtificialLawyer(Agent):
                     headers={"Authorization": f"Bearer {AGENT_SECRET}"},
                     json={"messages": messages, **({"gender": self._gender} if self._gender else {})},
                 )
-            data = response.json() if response.status_code == 200 else {}
-        except Exception:
+            status = response.status_code
+            data = response.json() if status == 200 else {}
+        except Exception as error:
+            status = type(error).__name__
             data = {}
         say = data.get("say") if data.get("ok") else None
         if not say:
-            logger.info("ask_law outcome=failed")
+            # سجل فني بلا نص السؤال: رمز الحالة فقط
+            logger.info("ask_law outcome=failed status=%s", status)
             return FAIL_SAY
         self._turns += [{"role": "user", "text": question}, {"role": "assistant", "text": say[:900]}]
         await self._publish_sources(data.get("sources") or [])
@@ -152,7 +159,15 @@ async def entrypoint(ctx: agents.JobContext) -> None:
 
     await ctx.connect()
 
-    session = AgentSession(llm=google.realtime.RealtimeModel(model=LIVE_MODEL, voice=LIVE_VOICE, temperature=0.7))
+    session = AgentSession(
+        llm=google.realtime.RealtimeModel(
+            model=LIVE_MODEL,
+            voice=LIVE_VOICE,
+            temperature=0.7,
+            # تفريغ كلام المتصل بالعربية (كان يُكتشف لغة أخرى أحيانًا فتظهر ترجمة ألمانية مثلًا)
+            input_audio_transcription=genai_types.AudioTranscriptionConfig(language_codes=["ar-SA"]),
+        )
+    )
     # record=False: لا تسجيل صوت ولا نص ولا تتبّع في لوحة LiveKit (قاعدة المالك «لا تسجيلات»)،
     # مهما كان إعداد المشروع هناك.
     await session.start(room=ctx.room, agent=ArtificialLawyer(ctx.room, gender), record=False)
