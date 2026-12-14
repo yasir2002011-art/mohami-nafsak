@@ -185,7 +185,9 @@ async def entrypoint(ctx: agents.JobContext) -> None:
             logger.info("avatar outcome=ok")
         except Exception as error:
             # تعذّر الوجه: تستمر المكالمة بالصوت والشعار المتحرك كما هي
-            logger.warning("avatar outcome=failed error=%s", type(error).__name__)
+            cause = error.__cause__
+            status = getattr(cause, "status_code", None) or getattr(error, "status_code", None)
+            logger.warning("avatar outcome=failed error=%s status=%s", type(error).__name__, status)
     await session.start(room=ctx.room, agent=ArtificialLawyer(ctx.room, gender), record=False)
 
     # المتصل هو من بدأ المكالمة دائمًا (هاتف، واتساب، ماسنجر، أو الموقع)
