@@ -162,6 +162,10 @@ Gemini: الباقة المجانية، واتساب: رسائل المستخد�
 2. المفاتيح: `WHATSAPP_TOKEN` (رمز دائم من System User)، `WHATSAPP_PHONE_ID`، `WHATSAPP_APP_SECRET`.
 3. الويب هوك: العنوان `https://mohaminafsak.com/api/experiment/whatsapp`، ورمز التحقق = قيمة تخترعها
    `WHATSAPP_VERIFY_TOKEN` (16 حرفًا فأكثر)، واشترك في الحقلين **`messages` و`calls`**.
+   - **درس (2026-12-15):** نجح التحقق ولم تصل رسائل الجوال للموقع (سجلات Vercel بلا أي POST من Meta).
+     السبب: حساب واتساب للأعمال (WABA) غير مشترك في التطبيق. الحل مرة واحدة من Graph API Explorer:
+     `POST /<WABA_ID>/subscribed_apps` بصلاحيتي `whatsapp_business_management` و`whatsapp_business_messaging`
+     ← `{"success": true}`. بعدها رد المحامي الاصطناعي على واتساب (رقم الاختبار) فعليًا.
 4. **تفعيل المكالمات** (مرة واحدة، بطلب واحد):
    `POST https://graph.facebook.com/v27.0/<PHONE_ID>/settings` بالجسم `{"calling":{"status":"ENABLED"}}`
    وترويسة `Authorization: Bearer <WHATSAPP_TOKEN>`. لا تفعّل خيار SIP (نستخدم مسار الويب هوك).
